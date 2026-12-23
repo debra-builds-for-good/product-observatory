@@ -26,3 +26,44 @@ N_CUSTOMERS = 5000
 CATEGORIES = ["Dairy alternatives", "Bakery", "Soft drinks", "Frozen", "Dairy", "Meat-free"]
 
 
+@dataclass(frozen=True)
+class ProductSpec:
+    id: str
+    sku: str
+    name: str
+    category: str
+    price: float
+    share: float                       # how often a shopper who buys the category picks this product
+    trend: float = 0.0                 # change in demand per week (0.01 = +1% a week)
+    season: float = 0.0                # summer peak size (0.3 = +/-15% around the mean)
+    promos: dict[int, tuple[int, float]] = field(default_factory=dict)   # week -> (discount %, base uplift)
+    events: dict[int, tuple[str, float]] = field(default_factory=dict)   # week -> (kind, demand multiplier)
+
+
+PRODUCTS: list[ProductSpec] = [
+    ProductSpec("oat", "DA-001", "Oat Drink 1L", "Dairy alternatives", 1.80, 0.60, trend=0.012,
+                promos={6: (25, 0.32), 19: (25, 0.30)}),
+    ProductSpec("almond", "DA-002", "Almond Drink 1L", "Dairy alternatives", 1.95, 0.40,
+                promos={15: (20, 0.22)}),
+    ProductSpec("sour", "BK-001", "Sourdough Loaf 800g", "Bakery", 2.50, 0.45, trend=0.001,
+                promos={9: (15, 0.18)}, events={17: ("stock_out", 0.42)}),
+    ProductSpec("wholemeal", "BK-002", "Wholemeal Loaf 800g", "Bakery", 1.40, 0.55),
+    ProductSpec("cold", "SD-001", "Cold Brew Coffee 4x250ml", "Soft drinks", 4.50, 0.50, trend=-0.004,
+                season=0.28, promos={3: (30, 0.40), 12: (30, 0.36)}),
+    ProductSpec("sparkling", "SD-002", "Sparkling Water 6x500ml", "Soft drinks", 2.20, 0.50, season=0.35,
+                promos={10: (20, 0.25)}),
+    ProductSpec("berry", "FZ-001", "Frozen Mixed Berries 500g", "Frozen", 2.75, 0.45, trend=0.002,
+                promos={14: (20, 0.02), 22: (20, 0.0)}),
+    ProductSpec("peas", "FZ-002", "Garden Peas 1kg", "Frozen", 1.60, 0.55,
+                promos={7: (25, 0.20)}, events={24: ("stock_out", 0.40), 25: ("stock_out", 0.45)}),
+    ProductSpec("yog", "DY-001", "Greek Yogurt 500g", "Dairy", 2.10, 0.50, trend=0.003,
+                promos={8: (20, 0.22)}, events={21: ("viral_spike", 1.62), 22: ("viral_spike", 1.25)}),
+    ProductSpec("cheddar", "DY-002", "Mature Cheddar 400g", "Dairy", 3.40, 0.50, trend=0.004,
+                promos={13: (25, 0.28)}),
+    ProductSpec("mince", "MF-001", "Plant-based Mince 400g", "Meat-free", 3.00, 0.55, trend=-0.011,
+                promos={11: (25, 0.26), 20: (25, 0.28)}),
+    ProductSpec("sausage", "MF-002", "Veggie Sausages 6 pack", "Meat-free", 2.80, 0.45, trend=-0.003,
+                promos={16: (20, 0.24)}),
+]
+
+
