@@ -109,3 +109,77 @@ def demand_multiplier(p: ProductSpec, week: int) -> float:
     return m
 
 
+@dataclass
+class Dataset:
+    weeks: list[date]
+    customers: list[dict]
+    archetypes: list[dict]
+    promotions: list[dict]
+    events: list[dict]
+    baskets: list[dict]
+    items: list[dict]
+
+
+def generate(seed: int = SEED, n_customers: int = N_CUSTOMERS) -> Dataset:
+    rng = np.random.default_rng(seed)
+    weeks = week_starts()
+
+    # customers and their (hidden) archetypes
+    shares = np.array([a.share for a in ARCHETYPES])
+    arch_idx = rng.choice(len(ARCHETYPES), size=n_customers, p=shares / shares.sum())
+    # individual variation: each customer's visit rate and tastes wobble around their archetype
+    visit = np.clip(np.array([ARCHETYPES[a].visit for a in arch_idx]) * rng.lognormal(0, 0.25, n_customers), 0.02, 0.97)
+    taste = rng.lognormal(0, 0.30, (n_customers, len(PRODUCTS)))
+    first_day = weeks[0] - timedelta(days=900)
+    customers = [{"id": i + 1,
+                  "joined_on": first_day + timedelta(days=int(rng.integers(0, 880))),
+                  "region": REGIONS[int(rng.integers(0, len(REGIONS)))],
+                  "age_band": AGE_BANDS[int(rng.integers(0, len(AGE_BANDS)))]} for i in range(n_customers)]
+    archetypes = [{"customer_id": i + 1, "archetype": ARCHETYPES[a].name} for i, a in enumerate(arch_idx)]
+
+    # per customer x product: chance of buying on a trip
+    base_p = np.zeros((n_customers, len(PRODUCTS)))
+    for j, p in enumerate(PRODUCTS):
+        aff = np.array([a.affinity[p.category] for a in ARCHETYPES])[arch_idx]
+        base_p[:, j] = aff * p.share * taste[:, j]
+    qty_mean = np.array([ARCHETYPES[a].quantity for a in arch_idx])
+    promo_resp = np.array([ARCHETYPES[a].promo_response for a in arch_idx])
+
+    promotions = [{"product_id": p.id, "week_start": weeks[w], "discount_pct": d, "mechanic": "Price cut"}
+                  for p in PRODUCTS for w, (d, _) in sorted(p.promos.items())]
+    events = [{"product_id": p.id, "week_start": weeks[w], "kind": k, "effect": m,
+               "note": "Supply problem: shelves partly empty" if k == "stock_out" else "Unplanned demand from social media"}
+              for p in PRODUCTS for w, (k, m) in sorted(p.events.items())]
+
+    baskets, items = [], []
+    basket_id, item_id = 0, 0
+    for w, wk in enumerate(weeks):
+        trips = np.flatnonzero(rng.random(n_customers) < visit)
+        if not len(trips):
+            continue
+        ids = np.arange(basket_id + 1, basket_id + 1 + len(trips))
+        days = rng.integers(0, 7, len(trips))
+        baskets += [{"id": int(b), "customer_id": int(c + 1), "week_start": wk,
+                     "purchased_on": wk + timedelta(days=int(d))} for b, c, d in zip(ids, trips, days)]
+        for j, p in enumerate(PRODUCTS):
+            prob = base_p[trips, j] * demand_multiplier(p, w)
+            on_promo = w in p.promos
+            if on_promo:
+                prob = prob * (1 + p.promos[w][1] * promo_resp[trips])
+            buy = rng.random(len(trips)) < np.clip(prob, 0, 0.95)
+            if not buy.any():
+                continue
+            # shoppers stock up a little on promotions that actually appeal to them
+            stock_up = 0.15 if on_promo and p.promos[w][1] > 0.05 else 0.0
+            q = 1 + rng.poisson(qty_mean[trips[buy]] + stock_up)
+            price = round(p.price * (1 - p.promos[w][0] / 100), 2) if on_promo else p.price
+            for b, qq in zip(ids[buy], q):
+                item_id += 1
+                items.append({"id": item_id, "basket_id": int(b), "product_id": p.id, "quantity": int(qq),
+                              "unit_price": price, "on_promotion": on_promo})
+        basket_id += len(trips)
+
+    # only keep baskets that bought one of the tracked products (the loyalty extract we analyse)
+    used = {i["basket_id"] for i in items}
+    baskets = [b for b in baskets if b["id"] in used]
+    return Dataset(weeks, customers, archetypes, promotions, events, baskets, items)
