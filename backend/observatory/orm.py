@@ -120,3 +120,17 @@ class BasketItem(Base):
     )
 
 
+# ---------------------------------------------------------------- ask the data
+class Question(Base):
+    __tablename__ = "questions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asked_at: Mapped[datetime] = mapped_column(TS, default=utcnow, index=True)
+    question: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(64))
+    answer: Mapped[str] = mapped_column(Text)
+    tool_calls: Mapped[list["QuestionToolCall"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="QuestionToolCall.step")
+    __table_args__ = (CheckConstraint("mode IN ('claude','offline')", name="mode"),)
+
+
