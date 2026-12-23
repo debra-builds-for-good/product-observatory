@@ -1,0 +1,42 @@
+"""Relational schema (SQLAlchemy 2.0 ORM).
+
+Three areas:
+  Catalogue and calendar   categories, products, weeks, promotions
+  Loyalty transactions     customers, baskets, basket_items
+  Ask the data             questions, question_tool_calls (audit log)
+
+Plus two tables that hold the *ground truth* the synthetic data was generated
+from. The app never reads them; they exist so the tests and the
+/api/evaluation endpoint can measure whether the statistics and the
+clustering recover what was planted:
+  synthetic_events                 stock-outs and viral spikes injected per product-week
+  synthetic_customer_archetypes    the shopper type each customer was generated as
+
+Changes to this file need a migration: `alembic revision --autogenerate -m "..."`.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index,
+                        Integer, MetaData, Numeric, String, Text, UniqueConstraint)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+NAMING = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
