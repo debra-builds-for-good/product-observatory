@@ -98,3 +98,14 @@ def week_starts() -> list[date]:
     return [LAST_WEEK - timedelta(weeks=N_WEEKS - 1 - i) for i in range(N_WEEKS)]
 
 
+def demand_multiplier(p: ProductSpec, week: int) -> float:
+    """Underlying demand for a product in a week, before promotions."""
+    m = 1.0 + p.trend * week
+    if p.season:
+        # peaks in high summer (late July / early August, week 10 of the window that starts mid-May)
+        m *= 1.0 + 0.5 * p.season * np.cos((week - 10) / N_WEEKS * 2 * np.pi)
+    if week in p.events:
+        m *= p.events[week][1]
+    return m
+
+
