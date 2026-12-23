@@ -17,3 +17,16 @@ def test_shape_and_calendar():
     assert len(d.events) == sum(len(p.events) for p in PRODUCTS)
 
 
+def test_promotion_lines_are_discounted_and_flagged():
+    d = generate(5, n_customers=500)
+    price = {p.id: p.price for p in PRODUCTS}
+    promo = [i for i in d.items if i["on_promotion"]]
+    assert promo and all(i["unit_price"] < price[i["product_id"]] for i in promo)
+    assert all(i["unit_price"] == price[i["product_id"]] for i in d.items if not i["on_promotion"])
+
+
+def test_every_basket_has_items_and_quantities_are_positive():
+    d = generate(5, n_customers=500)
+    used = {i["basket_id"] for i in d.items}
+    assert {b["id"] for b in d.baskets} == used
+    assert all(i["quantity"] >= 1 for i in d.items)
