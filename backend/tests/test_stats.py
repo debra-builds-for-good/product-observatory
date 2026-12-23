@@ -44,3 +44,23 @@ def test_no_promotions_means_no_lift():
     assert analyse([100.0] * 26, set()).lift is None
 
 
+def test_anomaly_runs():
+    assert anomaly_runs([17, 21, 22, 25]) == [[17], [21, 22], [25]]
+    above = [False] * 30
+    above[21] = True
+    assert anomaly_runs([20, 21], above) == [[20], [21]]       # a dip next to a spike is two events
+
+
+def test_lasting_change_becomes_a_level_shift_not_an_endless_anomaly():
+    units = [100, 101, 99, 100, 102, 98, 100, 101, 99, 100] + [140, 141, 139, 142, 140, 138, 141, 140]
+    proto = analyse(units, set(), **PROTOTYPE)
+    assert proto.anomalies == list(range(10, 18))                 # prototype: flagged forever
+    s = analyse(units, set())
+    assert s.anomalies == [] and s.shifts and s.shifts[0][0] == 10
+    assert s.base[17] == pytest.approx(140, rel=0.10)             # baseline has caught up with the new level
+
+
+def test_short_stock_out_stays_an_anomaly():
+    units = [100, 101, 99, 100, 102, 98, 100, 101, 40, 45, 100, 99]
+    s = analyse(units, set())
+    assert s.anomalies == [8, 9] and s.shifts == []
