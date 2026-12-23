@@ -84,3 +84,12 @@ class Promotion(Base):
     )
 
 
+# ---------------------------------------------------------------- loyalty transactions
+class Customer(Base):
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    joined_on: Mapped[date] = mapped_column(Date)
+    region: Mapped[str] = mapped_column(String(32))
+    age_band: Mapped[str] = mapped_column(String(16))
+
+
