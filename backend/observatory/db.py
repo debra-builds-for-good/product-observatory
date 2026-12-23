@@ -87,3 +87,53 @@ def is_ready() -> bool:
     return inspect(get_engine()).has_table("alembic_version")
 
 
+def init() -> None:
+    from .orm import Product
+    from .seed import seed
+
+    upgrade()
+    with session_scope() as s:
+        empty = s.scalar(select(Product.id).limit(1)) is None
+    if empty:
+        counts = seed()
+        log.info("Generated synthetic data: %s", ", ".join(f"{v} {k}" for k, v in counts.items()))
+    else:
+        log.info("Database already has data; not seeding")
+
+
+def drop_all() -> None:
+    from .orm import Base
+    Base.metadata.drop_all(get_engine())
+    with get_engine().begin() as conn:
+        conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    log.setLevel(logging.INFO)
+    logging.getLogger("alembic.runtime.migration").setLevel(logging.INFO)  # "Running upgrade ..." lines
+    p = argparse.ArgumentParser(prog="python -m observatory.db")
+    p.add_argument("command", choices=["init", "upgrade", "seed", "reset"])
+    p.add_argument("--yes", action="store_true", help="don't ask before reset")
+    a = p.parse_args(argv)
+
+    safe_url = get_engine().url.render_as_string(hide_password=True)
+    log.info("Database: %s", safe_url)
+    if a.command == "init":
+        init()
+    elif a.command == "upgrade":
+        upgrade()
+    elif a.command == "seed":
+        from .seed import seed
+        upgrade()
+        print(seed())
+    elif a.command == "reset":
+        if not a.yes and input(f"Delete ALL data in {safe_url}? Type 'reset' to confirm: ").strip() != "reset":
+            sys.exit("Cancelled.")
+        drop_all()
+        init()
+    log.info("Done")
+
+
+if __name__ == "__main__":
+    main()
