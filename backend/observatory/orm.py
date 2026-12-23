@@ -52,3 +52,14 @@ class Category(Base):
     products: Mapped[list["Product"]] = relationship(back_populates="category", order_by="Product.name")
 
 
+class Product(Base):
+    __tablename__ = "products"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)          # short slug, e.g. "oat"
+    sku: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(128))
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True)
+    base_price: Mapped[Decimal] = mapped_column(MONEY)
+    category: Mapped[Category] = relationship(back_populates="products")
+    __table_args__ = (CheckConstraint("base_price > 0", name="base_price_positive"),)
+
+
