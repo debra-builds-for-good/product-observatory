@@ -135,3 +135,13 @@ def analyse(units: Sequence[float], promo: set[int],
     return s
 
 
+def anomaly_runs(anomalies: list[int], above: Sequence[bool] | None = None) -> list[list[int]]:
+    """Group consecutive anomalous weeks: [17, 21, 22] -> [[17], [21, 22]].
+    With `above` (week i is above its baseline), a dip next to a spike starts a new run."""
+    runs: list[list[int]] = []
+    for i in anomalies:
+        if runs and runs[-1][-1] == i - 1 and (above is None or above[i] == above[i - 1]):
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    return runs
