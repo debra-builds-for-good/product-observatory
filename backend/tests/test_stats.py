@@ -21,3 +21,26 @@ def test_matches_prototype(p):
         assert math.isclose(a, b, rel_tol=1e-9)
 
 
+def test_flat_series_has_no_anomalies_and_needs_history():
+    s = analyse([100.0] * 12, set())
+    assert s.anomalies == [] and s.base[:5] == [None] * 5 and s.base[5] == pytest.approx(100)
+
+
+def test_spike_is_flagged_and_excluded_from_later_baselines():
+    units = [100, 102, 98, 101, 99, 100, 103, 97, 300, 100, 101]
+    s = analyse(units, set())
+    assert s.anomalies == [8]
+    assert s.base[9] == pytest.approx(s.base[10], rel=0.05)     # the spike didn't drag the baseline up
+
+
+def test_promotion_week_is_never_an_anomaly_and_lift_is_measured():
+    units = [100, 101, 99, 100, 102, 98, 100, 101, 150, 100]
+    s = analyse(units, {8})
+    assert 8 not in s.anomalies
+    assert s.lift == pytest.approx(0.5, abs=0.03) and s.lift_lo > 0
+
+
+def test_no_promotions_means_no_lift():
+    assert analyse([100.0] * 26, set()).lift is None
+
+
