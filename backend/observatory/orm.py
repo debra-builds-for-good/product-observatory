@@ -103,3 +103,20 @@ class Basket(Base):
     items: Mapped[list["BasketItem"]] = relationship(back_populates="basket", cascade="all, delete-orphan")
 
 
+class BasketItem(Base):
+    __tablename__ = "basket_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    basket_id: Mapped[int] = mapped_column(ForeignKey("baskets.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price: Mapped[Decimal] = mapped_column(MONEY)
+    on_promotion: Mapped[bool] = mapped_column(Boolean, default=False)
+    basket: Mapped[Basket] = relationship(back_populates="items")
+    __table_args__ = (
+        UniqueConstraint("basket_id", "product_id", name="uq_basket_items_basket_product"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_price > 0", name="unit_price_positive"),
+        Index("ix_basket_items_product_basket", "product_id", "basket_id"),
+    )
+
+
