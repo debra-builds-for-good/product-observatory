@@ -1,0 +1,70 @@
+"""Database engine, sessions and admin commands.
+
+    python -m observatory.db init      migrate to latest, generate the synthetic data if empty
+    python -m observatory.db upgrade   run migrations only
+    python -m observatory.db seed      regenerate the synthetic data (replaces it; keeps questions)
+    python -m observatory.db reset     drop everything, migrate, seed (asks first)
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
+from typing import Iterator
+
+from sqlalchemy import create_engine, event, inspect, select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from .config import BACKEND_DIR, database_url
+
+log = logging.getLogger("observatory.db")
+
+
+@lru_cache
+def get_engine() -> Engine:
+    url = database_url()
+    if url.startswith("sqlite"):
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+
+        @event.listens_for(engine, "connect")
+        def _sqlite_pragmas(conn, _):
+            cur = conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")      # SQLite ignores FKs unless asked
+            cur.execute("PRAGMA journal_mode=WAL")     # readers don't block the writer
+            cur.close()
+    else:
+        engine = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+    return engine
+
+
+@lru_cache
+def _factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_engine(), expire_on_commit=False)
+
+
+def reset_engine() -> None:
+    """Forget the cached engine (tests switch DATABASE_URL)."""
+    if get_engine.cache_info().currsize:
+        get_engine().dispose()
+    get_engine.cache_clear()
+    _factory.cache_clear()
+
+
+@contextmanager
+def session_scope() -> Iterator[Session]:
+    """A transaction: commits on success, rolls back on error."""
+    s = _factory()()
+    try:
+        yield s
+        s.commit()
+    except Exception:
+        s.rollback()
+        raise
+    finally:
+        s.close()
+
+
