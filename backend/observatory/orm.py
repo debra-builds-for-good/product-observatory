@@ -71,3 +71,16 @@ class Week(Base):
     __table_args__ = (CheckConstraint("week_index >= 0", name="week_index_non_negative"),)
 
 
+class Promotion(Base):
+    __tablename__ = "promotions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    week_start: Mapped[date] = mapped_column(ForeignKey("weeks.week_start", ondelete="CASCADE"))
+    discount_pct: Mapped[int] = mapped_column(Integer)
+    mechanic: Mapped[str] = mapped_column(String(64), default="Price cut")
+    __table_args__ = (
+        UniqueConstraint("product_id", "week_start", name="uq_promotions_product_week"),
+        CheckConstraint("discount_pct > 0 AND discount_pct < 100", name="discount_range"),
+    )
+
+
