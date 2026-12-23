@@ -40,3 +40,15 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+TS = DateTime(timezone=True)
+MONEY = Numeric(10, 2)
+
+
+# ---------------------------------------------------------------- catalogue and calendar
+class Category(Base):
+    __tablename__ = "categories"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    products: Mapped[list["Product"]] = relationship(back_populates="category", order_by="Product.name")
+
+
