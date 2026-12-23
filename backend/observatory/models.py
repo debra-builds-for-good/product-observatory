@@ -75,3 +75,39 @@ class Overview(BaseModel):
     insights: list[Insight]           # all products, most important first
 
 
+class Segment(BaseModel):
+    id: int
+    name: str
+    description: str
+    size: int
+    share: float
+    profile: dict[str, float]         # feature means for the segment
+    lift_vs_all: dict[str, float]     # segment mean / overall mean, per feature
+
+
+class Segmentation(BaseModel):
+    k: int
+    customers: int
+    method: str
+    features: list[str]
+    feature_labels: dict[str, str]
+    silhouette: float
+    silhouette_by_k: dict[int, float]
+    segments: list[Segment]
+    dendrogram: dict[str, Any]        # icoord, dcoord, leaf sizes for the top of the tree
+    cut_height: float
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+class AskResponse(BaseModel):
+    id: int
+    question: str
+    answer: str
+    mode: Literal["claude", "offline"]
+    model: Optional[str] = None
+    asked_at: str
+    trace: list[dict[str, Any]]
+    ungrounded_numbers: list[str] = []    # numbers in the answer that no tool result supports
