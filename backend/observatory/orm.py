@@ -134,3 +134,15 @@ class Question(Base):
     __table_args__ = (CheckConstraint("mode IN ('claude','offline')", name="mode"),)
 
 
+class QuestionToolCall(Base):
+    """Audit log: every analytics lookup made while answering a question."""
+    __tablename__ = "question_tool_calls"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    step: Mapped[int] = mapped_column(Integer)
+    tool: Mapped[str] = mapped_column(String(64))
+    input: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict | list | str | None] = mapped_column(JSON)
+    question: Mapped[Question] = relationship(back_populates="tool_calls")
+
+
