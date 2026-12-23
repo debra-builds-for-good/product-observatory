@@ -146,3 +146,19 @@ class QuestionToolCall(Base):
     question: Mapped[Question] = relationship(back_populates="tool_calls")
 
 
+# ---------------------------------------------------------------- ground truth (evaluation only)
+class SyntheticEvent(Base):
+    __tablename__ = "synthetic_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    week_start: Mapped[date] = mapped_column(ForeignKey("weeks.week_start", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    effect: Mapped[float] = mapped_column(Float)          # multiplier on demand, e.g. 0.45 or 1.62
+    note: Mapped[str] = mapped_column(Text, default="")
+    __table_args__ = (CheckConstraint("kind IN ('stock_out','viral_spike')", name="kind"),)
+
+
+class SyntheticCustomerArchetype(Base):
+    __tablename__ = "synthetic_customer_archetypes"
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
+    archetype: Mapped[str] = mapped_column(String(32))
