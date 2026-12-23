@@ -90,3 +90,11 @@ ARCHETYPES: list[Archetype] = [
               "Frozen": 0.15, "Dairy": 0.20, "Meat-free": 0.05}, 0.20, 1.2),
 ]
 
+REGIONS = ["North", "Midlands", "South East", "South West", "London", "Scotland", "Wales"]
+AGE_BANDS = ["18-24", "25-34", "35-44", "45-54", "55-64", "65+"]
+
+
+def week_starts() -> list[date]:
+    return [LAST_WEEK - timedelta(weeks=N_WEEKS - 1 - i) for i in range(N_WEEKS)]
+
+
