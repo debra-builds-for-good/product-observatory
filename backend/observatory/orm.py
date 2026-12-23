@@ -93,3 +93,13 @@ class Customer(Base):
     age_band: Mapped[str] = mapped_column(String(16))
 
 
+class Basket(Base):
+    """One shopping trip by a loyalty-card customer."""
+    __tablename__ = "baskets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    week_start: Mapped[date] = mapped_column(ForeignKey("weeks.week_start", ondelete="RESTRICT"), index=True)
+    purchased_on: Mapped[date] = mapped_column(Date)
+    items: Mapped[list["BasketItem"]] = relationship(back_populates="basket", cascade="all, delete-orphan")
+
+
