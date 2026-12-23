@@ -63,3 +63,11 @@ class Product(Base):
     __table_args__ = (CheckConstraint("base_price > 0", name="base_price_positive"),)
 
 
+class Week(Base):
+    """The reporting calendar: weeks commencing Monday."""
+    __tablename__ = "weeks"
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    week_index: Mapped[int] = mapped_column(Integer, unique=True)          # 0 = oldest week in the data
+    __table_args__ = (CheckConstraint("week_index >= 0", name="week_index_non_negative"),)
+
+
