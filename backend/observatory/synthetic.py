@@ -67,3 +67,26 @@ PRODUCTS: list[ProductSpec] = [
 ]
 
 
+@dataclass(frozen=True)
+class Archetype:
+    name: str
+    share: float                        # of all customers
+    visit: float                        # chance of a shopping trip in a given week
+    affinity: dict[str, float]          # chance of buying from each category on a trip
+    quantity: float                     # extra units per line (Poisson mean)
+    promo_response: float               # multiplies a promotion's uplift
+
+
+ARCHETYPES: list[Archetype] = [
+    Archetype("plant_based", 0.15, 0.72, {"Dairy alternatives": 0.70, "Bakery": 0.30, "Soft drinks": 0.20,
+              "Frozen": 0.15, "Dairy": 0.05, "Meat-free": 0.55}, 0.25, 1.0),
+    Archetype("family_shop", 0.25, 0.85, {"Dairy alternatives": 0.08, "Bakery": 0.65, "Soft drinks": 0.15,
+              "Frozen": 0.45, "Dairy": 0.55, "Meat-free": 0.06}, 0.90, 1.0),
+    Archetype("promo_hunter", 0.15, 0.45, {"Dairy alternatives": 0.12, "Bakery": 0.18, "Soft drinks": 0.15,
+              "Frozen": 0.15, "Dairy": 0.15, "Meat-free": 0.10}, 0.50, 2.0),
+    Archetype("coffee_on_the_go", 0.15, 0.70, {"Dairy alternatives": 0.10, "Bakery": 0.25, "Soft drinks": 0.65,
+               "Frozen": 0.04, "Dairy": 0.10, "Meat-free": 0.04}, 0.15, 1.0),
+    Archetype("occasional", 0.30, 0.16, {"Dairy alternatives": 0.10, "Bakery": 0.30, "Soft drinks": 0.15,
+              "Frozen": 0.15, "Dairy": 0.20, "Meat-free": 0.05}, 0.20, 1.2),
+]
+
