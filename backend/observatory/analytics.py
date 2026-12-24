@@ -76,3 +76,22 @@ def frame() -> Frame:
     return _load(data_version())
 
 
+# ---------------------------------------------------------------- customer measures
+def _periods(n: int) -> tuple[range, range]:
+    return range(n - TREND_WINDOW, n), range(n - 2 * TREND_WINDOW, n - TREND_WINDOW)
+
+
+def _penetration_and_repeat(f: Frame, product_id: str) -> tuple[PeriodPair, PeriodPair]:
+    out = []
+    bought = f.purchases[f.purchases["product_id"] == product_id]
+    for period in _periods(len(f.weeks)):
+        active = f.visits[f.visits["week_index"].isin(period)]["customer_id"].nunique()
+        b = bought[bought["week_index"].isin(period)]
+        weeks_per_buyer = b.groupby("customer_id")["week_index"].nunique()
+        pen = 100 * len(weeks_per_buyer) / active if active else 0.0
+        rep = 100 * (weeks_per_buyer >= 2).mean() if len(weeks_per_buyer) else 0.0
+        out.append((pen, rep))
+    (pen_r, rep_r), (pen_p, rep_p) = out
+    return PeriodPair(recent=round(pen_r, 2), prior=round(pen_p, 2)), PeriodPair(recent=round(rep_r, 2), prior=round(rep_p, 2))
+
+
