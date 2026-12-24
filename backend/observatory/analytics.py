@@ -170,3 +170,16 @@ def _insights(pid: str, name: str, weeks: list[date], units: list[int], s: Serie
     return sorted(out, key=lambda x: (-x.priority, -x.weight))
 
 
+# ---------------------------------------------------------------- reports
+def _status(s: SeriesStats) -> Status | None:
+    if s.anomalies:
+        return Status(kind="anomaly", label="Anomaly")
+    if s.lift is not None and s.lift_lo > 0:
+        return Status(kind="promo_works", label="Promo works")
+    if s.lift is not None and s.lift_hi < 0:
+        return Status(kind="promo_negative", label="Promo backfired")
+    if s.lift is not None:
+        return Status(kind="promo_inconclusive", label="Promo inconclusive")
+    return None
+
+
