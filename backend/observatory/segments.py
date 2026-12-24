@@ -46,3 +46,51 @@ LABELS = {"visits_per_week": "Trips per week", "units_per_visit": "Units per tri
 FEATURES = list(LABELS)
 
 
+def customer_features(lines: pd.DataFrame | None = None, n_weeks: int | None = None) -> pd.DataFrame:
+    """Features per customer. `lines` (customer_id, basket_id, week_index, category, quantity,
+    unit_price, on_promotion) can be passed in directly; by default it's read from the database."""
+    if lines is None:
+        lines, n_weeks = _lines_from_db()
+    return _features(lines, n_weeks)
+
+
+def _lines_from_db() -> tuple[pd.DataFrame, int]:
+    with get_engine().connect() as c:
+        lines = pd.read_sql(select(Basket.customer_id, Basket.id.label("basket_id"), Week.week_index,
+                                   Category.name.label("category"), BasketItem.quantity, BasketItem.unit_price,
+                                   BasketItem.on_promotion)
+                            .join(Basket, BasketItem.basket_id == Basket.id)
+                            .join(Week, Basket.week_start == Week.week_start)
+                            .join(Product, BasketItem.product_id == Product.id)
+                            .join(Category, Product.category_id == Category.id), c)
+        n_weeks = len(c.execute(select(Week.week_index)).fetchall())
+    return lines, n_weeks
+
+
+def _features(lines: pd.DataFrame, n_weeks: int) -> pd.DataFrame:
+    lines = lines.copy()
+    lines["spend"] = lines["quantity"] * lines["unit_price"].astype(float)
+    lines["promo_units"] = lines["quantity"] * lines["on_promotion"].astype(int)
+    g = lines.groupby("customer_id")
+    f = pd.DataFrame({
+        "visits": g["basket_id"].nunique(),
+        "units": g["quantity"].sum(),
+        "spend": g["spend"].sum(),
+        "promo_units": g["promo_units"].sum(),
+        "last_week": g["week_index"].max(),
+    })
+    f = f[f["visits"] >= MIN_VISITS]
+    f["visits_per_week"] = f["visits"] / n_weeks
+    f["units_per_visit"] = f["units"] / f["visits"]
+    f["spend_per_visit"] = f["spend"] / f["visits"]
+    f["promo_share"] = f["promo_units"] / f["units"]
+    f["weeks_since_last"] = n_weeks - 1 - f["last_week"]
+    cat = lines.pivot_table(index="customer_id", columns="category", values="quantity", aggfunc="sum", fill_value=0)
+    for name, col in CATS.items():
+        f[col] = (cat[name] if name in cat else 0).reindex(f.index).fillna(0) / f["units"]
+    for col in [*CATS.values(), "promo_share"]:
+        prior = (f[col] * f["units"]).sum() / f["units"].sum()
+        f[col] = (f[col] * f["units"] + SHRINK * prior) / (f["units"] + SHRINK)
+    return f[FEATURES]
+
+
