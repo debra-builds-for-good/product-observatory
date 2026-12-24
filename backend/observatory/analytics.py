@@ -183,3 +183,33 @@ def _status(s: SeriesStats) -> Status | None:
     return None
 
 
+@lru_cache(maxsize=64)
+def _report(version: tuple, product_id: str) -> ProductReport:
+    f = _load(version)
+    row = f.products[f.products["id"] == product_id]
+    if row.empty:
+        raise KeyError(product_id)
+    p = row.iloc[0]
+    w = f.weekly.loc[product_id]
+    units = [int(u) for u in w["units"]]
+    revenue = [round(float(r), 2) for r in w["revenue"]]
+    pr = f.promos[f.promos["product_id"] == product_id]
+    discount = dict(zip(pr["week_index"], pr["discount_pct"]))
+    s = analyse(units, set(discount))
+    pen, rep = _penetration_and_repeat(f, product_id)
+    series = [WeekPoint(week_start=d.isoformat(), label=label(d), units=units[i], revenue=revenue[i],
+                        baseline=_r(s.base[i]), lo=_r(s.lo[i]), hi=_r(s.hi[i]), z=_r(s.z[i], 3),
+                        promotion_discount_pct=int(discount[i]) if i in discount else None,
+                        anomaly=i in s.anomalies) for i, d in enumerate(f.weeks)]
+    return ProductReport(
+        id=p["id"], sku=p["sku"], name=p["name"], category=p["category"], price=float(p["price"]),
+        status=_status(s), trend13=_r(s.trend13, 4), units_last13=sum(units[-TREND_WINDOW:]), sparkline=units,
+        anomaly_count=len(s.anomalies), lift=_r(s.lift, 4), lift_lo=_r(s.lift_lo, 4), lift_hi=_r(s.lift_hi, 4),
+        promotion_count=len(discount), series=series, penetration=pen, repeat_rate=rep,
+        insights=_insights(p["id"], p["name"], f.weeks, units, s, pen, rep))
+
+
+def _r(x: float | None, digits: int = 1) -> float | None:
+    return None if x is None else round(x, digits)
+
+
