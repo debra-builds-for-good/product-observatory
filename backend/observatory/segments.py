@@ -152,3 +152,47 @@ def _name(lift: dict[str, float], profile: dict[str, float]) -> tuple[str, str]:
     return name, "; ".join(bits).capitalize() + "."
 
 
+@lru_cache(maxsize=2)
+def _segment(version: tuple) -> tuple[Segmentation, pd.Series]:
+    return segment_features(customer_features())
+
+
+def segment_features(f: pd.DataFrame) -> tuple[Segmentation, pd.Series]:
+    x = _standardise(f)
+    z = linkage(x, method="ward")
+    rng = np.random.default_rng(0)
+    sample = np.sort(rng.choice(len(x), size=min(SILHOUETTE_SAMPLE, len(x)), replace=False))
+    d = squareform(pdist(x[sample]))
+    scores = {k: silhouette(d, fcluster(z, k, criterion="maxclust")[sample]) for k in K_RANGE}
+    k = max(scores, key=scores.get)
+    labels = fcluster(z, k, criterion="maxclust")
+    # order segments by size, largest first
+    order = pd.Series(labels).value_counts().index.tolist()
+    relabel = {old: new + 1 for new, old in enumerate(order)}
+    labels = np.array([relabel[l] for l in labels])
+    overall = f.mean()
+    segments, used = [], {}
+    for sid in range(1, k + 1):
+        members = f[labels == sid]
+        prof = members.mean()
+        lift = (prof / overall.replace(0, np.nan)).fillna(0)
+        name, desc = _name(lift.to_dict(), prof.to_dict())
+        used[name] = used.get(name, 0) + 1
+        if used[name] > 1:
+            name = f"{name} {used[name]}"
+        segments.append(Segment(id=sid, name=name, description=desc, size=int(len(members)),
+                                share=round(len(members) / len(f), 4),
+                                profile={c: round(float(prof[c]), 4) for c in FEATURES},
+                                lift_vs_all={c: round(float(lift[c]), 3) for c in FEATURES}))
+    # dendrogram of the top 30 merges; the cut sits between the k-th and (k-1)-th highest merge
+    tree = dendrogram(z, truncate_mode="lastp", p=30, no_plot=True)
+    heights = np.sort(z[:, 2])
+    cut = float((heights[-k] + heights[-(k - 1)]) / 2)
+    seg = Segmentation(k=k, customers=len(f), method="Ward hierarchical clustering, standardised features",
+                       features=FEATURES, feature_labels=LABELS, silhouette=round(scores[k], 4),
+                       silhouette_by_k={kk: round(v, 4) for kk, v in scores.items()}, segments=segments,
+                       dendrogram={"icoord": tree["icoord"], "dcoord": tree["dcoord"], "leaves": tree["ivl"]},
+                       cut_height=round(cut, 3))
+    return seg, pd.Series(labels, index=f.index, name="segment")
+
+
