@@ -184,3 +184,31 @@ def ungrounded_numbers(answer: str, trace: list[dict]) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- Claude
+class AskAgent:
+    def __init__(self, client: Any | None = None, model: str = DEFAULT_MODEL, max_steps: int = MAX_STEPS):
+        if client is None:
+            import anthropic
+            client = anthropic.Anthropic()
+        self.client, self.model, self.max_steps = client, model, max_steps
+
+    def answer(self, question: str) -> tuple[str, list[dict]]:
+        trace: list[dict] = []
+        messages: list[dict] = [{"role": "user", "content": question}]
+        for step in range(self.max_steps):
+            resp = self.client.messages.create(model=self.model, max_tokens=1024, system=SYSTEM_PROMPT,
+                                               tools=TOOLS, messages=messages)
+            messages.append({"role": "assistant", "content": resp.content})
+            uses = [b for b in resp.content if getattr(b, "type", None) == "tool_use"]
+            if not uses:
+                text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", None) == "text").strip()
+                return text or "I couldn't find an answer in the data.", trace
+            results = []
+            for tu in uses:
+                out = run_tool(tu.name, dict(tu.input))
+                trace.append({"step": step, "tool": tu.name, "input": dict(tu.input), "result": out})
+                results.append({"type": "tool_result", "tool_use_id": tu.id, "content": json.dumps(out, default=str)})
+            messages.append({"role": "user", "content": results})
+        return "I ran out of steps before finishing. Try a narrower question.", trace
+
+
