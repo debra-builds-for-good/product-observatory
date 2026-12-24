@@ -94,3 +94,11 @@ def _features(lines: pd.DataFrame, n_weeks: int) -> pd.DataFrame:
     return f[FEATURES]
 
 
+def _standardise(f: pd.DataFrame) -> np.ndarray:
+    x = f.copy()
+    for col in ("visits_per_week", "units_per_visit", "spend_per_visit"):
+        x[col] = np.log(x[col])
+    x = (x - x.mean()) / x.std(ddof=0)
+    return x.to_numpy()
+
+
