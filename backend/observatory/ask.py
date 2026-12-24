@@ -311,3 +311,37 @@ def answer_offline(question: str) -> tuple[str, list[dict]]:
             f"{', '.join(flagged) or 'none'}. Try: \"Did the Oat Drink promotion work?\""), trace
 
 
+# ---------------------------------------------------------------- entry point
+def ask(question: str, offline: bool = False, agent: AskAgent | None = None) -> AskResponse:
+    use_llm = (agent is not None or llm_available()) and not offline
+    if use_llm:
+        agent = agent or AskAgent()
+        answer, trace = agent.answer(question)
+        mode, model = "claude", agent.model
+    else:
+        answer, trace = answer_offline(question)
+        mode, model = "offline", None
+    with session_scope() as s:
+        row = Question(question=question.strip(), mode=mode, model=model, answer=answer)
+        row.tool_calls = [QuestionToolCall(step=n, tool=t["tool"], input=t["input"],
+                                           result=json.loads(json.dumps(t["result"], default=str))) for n, t in enumerate(trace)]
+        s.add(row)
+        s.flush()
+        return _response(row)
+
+
+def _response(row: Question) -> AskResponse:
+    trace = [{"step": t.step, "tool": t.tool, "input": t.input, "result": t.result} for t in row.tool_calls]
+    asked = row.asked_at
+    return AskResponse(id=row.id, question=row.question, answer=row.answer, mode=row.mode, model=row.model,
+                       asked_at=asked.isoformat(timespec="seconds").replace("+00:00", "Z") if asked.tzinfo else asked.isoformat(timespec="seconds") + "Z",
+                       trace=trace, ungrounded_numbers=ungrounded_numbers(row.answer, trace))
+
+
+def history(limit: int = 20) -> list[AskResponse]:
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    with session_scope() as s:
+        rows = s.scalars(select(Question).options(selectinload(Question.tool_calls))
+                         .order_by(Question.asked_at.desc(), Question.id.desc()).limit(limit)).all()
+        return [_response(r) for r in rows]
