@@ -150,3 +150,37 @@ Rules:
 """
 
 
+# ---------------------------------------------------------------- grounding check
+_NUM = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers_in(obj: Any) -> list[float]:
+    if isinstance(obj, bool) or obj is None:
+        return []
+    if isinstance(obj, (int, float)):
+        return [float(obj)]
+    if isinstance(obj, str):
+        return [float(m.replace(",", "")) for m in _NUM.findall(obj)]
+    if isinstance(obj, dict):
+        return [n for v in obj.values() for n in _numbers_in(v)]
+    if isinstance(obj, (list, tuple)):
+        return [n for v in obj for n in _numbers_in(v)]
+    return []
+
+
+def ungrounded_numbers(answer: str, trace: list[dict]) -> list[str]:
+    """Numbers in the answer that no tool result supports (allowing for rounding and sign)."""
+    known = set()
+    for t in trace:
+        for n in _numbers_in(t.get("result")):
+            known.add(abs(n))
+    out = []
+    for m in _NUM.findall(answer):
+        v = abs(float(m.replace(",", "")))
+        if v <= 26 and float(v).is_integer():        # small whole numbers: weeks, counts, list positions
+            continue
+        if not any(abs(v - k) <= max(0.51, 0.005 * k) for k in known):
+            out.append(m)
+    return out
+
+
