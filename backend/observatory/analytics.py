@@ -95,3 +95,78 @@ def _penetration_and_repeat(f: Frame, product_id: str) -> tuple[PeriodPair, Peri
     return PeriodPair(recent=round(pen_r, 2), prior=round(pen_p, 2)), PeriodPair(recent=round(rep_r, 2), prior=round(rep_p, 2))
 
 
+# ---------------------------------------------------------------- insights (ported from the prototype)
+def _insights(pid: str, name: str, weeks: list[date], units: list[int], s: SeriesStats,
+              pen: PeriodPair, rep: PeriodPair) -> list[Insight]:
+    out: list[Insight] = []
+    n = len(units)
+    above = [b is not None and u > b for u, b in zip(units, s.base)]
+    for run in anomaly_runs(s.anomalies, above):
+        i, last = run[0], run[-1]
+        drop = units[i] < s.base[i]
+        after = last + 1
+        back = after < n and s.z[after] is not None and abs(s.z[after]) < Z
+        peak = min(run, key=lambda k: units[k]) if drop else max(run, key=lambda k: units[k])
+        head = (f"w/c {label(weeks[i])} to {label(weeks[last])}: {len(run)} unusual weeks in a row, "
+                f"{'falling to' if drop else 'peaking at'} {fmt(units[peak])} units") if len(run) > 1 else \
+               f"w/c {label(weeks[i])}: {fmt(units[i])} units"
+        why = ("A drop this sharp outside a promotion usually means a supply problem; check availability "
+               "and stock-outs for that week.") if drop else \
+              "An unplanned spike like this often follows external demand, such as social media or weather."
+        if after >= n:
+            tail = " This is the latest week, so check it now."
+        elif after in s.anomalies:
+            tail = " The following week was unusual in the other direction, so look at the two together."
+        else:
+            tail = (" Sales returned to the normal range afterwards." if back else
+                    " Sales have not yet returned to the normal range.")
+        k = i if len(run) == 1 else peak
+        out.append(Insight(product_id=pid, product_name=name, priority=3, kind="anomaly", tone="critical",
+                           text=f"{head}, {pct(units[k] / s.base[k] - 1, 0)} vs a baseline of {fmt(s.base[k])} "
+                                f"(z = {s.z[k]:.1f}). {why}{tail}", weight=max(abs(s.z[k]) for k in run)))
+    if s.lift is not None:
+        if s.lift_lo > 0:
+            strength = ("The effect is clearly larger than normal week-to-week noise." if s.lift_lo > 0.05 else
+                        "The interval only just clears zero, so treat it as a weak signal and test again before relying on it.")
+            out.append(Insight(product_id=pid, product_name=name, priority=2, kind="promotion", tone="good",
+                               text=f"Promotions lifted sales by {pct(s.lift, 0)} on average (95% CI {pct(s.lift_lo, 0)} "
+                                    f"to {pct(s.lift_hi, 0)}). {strength}", weight=s.lift))
+        elif s.lift_hi < 0:
+            out.append(Insight(product_id=pid, product_name=name, priority=2, kind="promotion", tone="warning",
+                               text=f"Promotion weeks sold {pct(s.lift, 0)} against their baseline (95% CI {pct(s.lift_lo, 0)} "
+                                    f"to {pct(s.lift_hi, 0)}), so the whole interval is below zero. The promotion is "
+                                    f"associated with lower sales; check pricing, display and stock in those weeks.",
+                               weight=abs(s.lift)))
+        else:
+            out.append(Insight(product_id=pid, product_name=name, priority=2, kind="promotion", tone="neutral",
+                               text=f"Promotion uplift of {pct(s.lift, 0)} is inconclusive: the 95% interval "
+                                    f"({pct(s.lift_lo, 0)} to {pct(s.lift_hi, 0)}) includes zero. On this evidence the "
+                                    f"discount gave margin away without a measurable lift.", weight=abs(s.lift)))
+    pd_, rd = pen.recent - pen.prior, rep.recent - rep.prior
+    pts = lambda v: f"{abs(v):.1f} pts"  # noqa: E731
+    t = s.trend13 or 0.0
+    if abs(t) > 0.04:
+        if t > 0:
+            why = (f"Penetration is up {pts(pd_)}, so the product is reaching new customers." if pd_ > 0.3 else
+                   f"Penetration fell {pts(pd_)}, so growth is coming from existing customers buying more." if pd_ < -0.3 else
+                   "Penetration is flat, so growth is coming from existing customers buying more often.")
+        else:
+            why = (f"Penetration fell {pts(pd_)} and repeat rate fell {pts(rd)}: fewer customers are buying, and fewer "
+                   "come back. That points to retention, not just reach." if pd_ < -0.3 and rd < -1.0 else
+                   f"Penetration fell {pts(pd_)} while repeat rate held at {rep.recent:.0f}%: fewer customers are buying, "
+                   "but those who do keep coming back. That points to reach, not retention." if pd_ < -0.3 else
+                   f"Penetration rose {pts(pd_)}, so more customers are trying it but buying less each time." if pd_ > 0.3 else
+                   "Penetration is flat, so existing customers are buying less often.")
+        out.append(Insight(product_id=pid, product_name=name, priority=1, kind="trend",
+                           tone="good" if t > 0 else "warning",
+                           text=f"Sales are {'up' if t > 0 else 'down'} {abs(t) * 100:.1f}% on the previous 13 weeks. {why}",
+                           weight=abs(t)))
+    else:
+        follow = ("The underlying trend is steady, so the flagged week is the only thing to follow up."
+                  if s.anomalies else "Nothing here needs action.")
+        out.append(Insight(product_id=pid, product_name=name, priority=1, kind="stable", tone="neutral",
+                           text=f"Sales are stable ({pct(t)} vs the previous 13 weeks) and penetration moved "
+                                f"{'+' if pd_ >= 0 else ''}{pd_:.1f} pts. {follow}", weight=0.0))
+    return sorted(out, key=lambda x: (-x.priority, -x.weight))
+
+
