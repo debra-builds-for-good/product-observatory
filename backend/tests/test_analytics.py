@@ -32,3 +32,16 @@ def test_penetration_and_repeat_rate_from_first_principles():
     assert r.repeat_rate.recent == round(100 * (buyers >= 2).mean(), 2)
 
 
+def test_planted_stock_out_is_found_and_explained():
+    r = analytics.product_report("sour")
+    flagged = [w for w in r.series if w.anomaly]
+    assert [w.label for w in flagged] == ["14 Sep"]
+    top = r.insights[0]
+    assert top.kind == "anomaly" and "supply problem" in top.text and "returned to the normal range" in top.text
+
+
+def test_ongoing_stock_out_in_the_latest_week_says_check_now():
+    r = analytics.product_report("peas")
+    assert r.series[-1].anomaly and "latest week" in r.insights[0].text
+
+
