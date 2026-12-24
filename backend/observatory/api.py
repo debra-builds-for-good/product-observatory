@@ -83,3 +83,35 @@ def product(product_id: str) -> ProductReport:
         raise HTTPException(404, f"Unknown product '{product_id}'")
 
 
+@app.get("/api/segments", response_model=Segmentation)
+def customer_segments() -> Segmentation:
+    return segments.segmentation()
+
+
+@app.post("/api/ask", response_model=AskResponse)
+def ask_question(body: AskBody) -> AskResponse:
+    return ask.ask(body.question.strip(), offline=body.offline)
+
+
+@app.get("/api/ask/history", response_model=list[AskResponse])
+def ask_history(limit: int = Query(20, ge=1, le=200)) -> list[AskResponse]:
+    return ask.history(limit)
+
+
+@app.get("/api/evaluation")
+def evaluation_report() -> dict:
+    return evaluation.live()
+
+
+# Serve the built React app (frontend/dist) if it exists.
+DIST = Path(os.getenv("OBSERVATORY_FRONTEND", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+if DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        f = (DIST / path).resolve()
+        inside = DIST.resolve() in f.parents
+        return FileResponse(f if path and inside and f.is_file() else DIST / "index.html")
