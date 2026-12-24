@@ -45,3 +45,20 @@ def test_ongoing_stock_out_in_the_latest_week_says_check_now():
     assert r.series[-1].anomaly and "latest week" in r.insights[0].text
 
 
+def test_promotion_verdicts():
+    assert analytics.product_report("oat").status.kind == "promo_works"
+    berry = analytics.product_report("berry")
+    assert berry.lift_lo < 0 < berry.lift_hi and berry.status.kind == "promo_inconclusive"
+    assert any("inconclusive" in i.text for i in berry.insights)
+    assert analytics.product_report("wholemeal").lift is None
+
+
+def test_seasonal_products_do_not_produce_anomaly_chains():
+    for pid in ("cold", "sparkling"):
+        assert analytics.product_report(pid).anomaly_count <= 1
+
+
+def test_unknown_product():
+    import pytest
+    with pytest.raises(KeyError):
+        analytics.product_report("caviar")
