@@ -213,3 +213,24 @@ def _r(x: float | None, digits: int = 1) -> float | None:
     return None if x is None else round(x, digits)
 
 
+def product_ids() -> list[str]:
+    return list(frame().products["id"])
+
+
+def product_report(product_id: str) -> ProductReport:
+    return _report(data_version(), product_id)
+
+
+def overview() -> Overview:
+    version = data_version()
+    f = _load(version)
+    reports = [_report(version, pid) for pid in f.products["id"]]
+    recent, _ = _periods(len(f.weeks))
+    v = f.visits[f.visits["week_index"].isin(recent)]
+    with session_scope() as s:
+        baskets = s.scalar(select(func.count(Basket.id)).where(Basket.week_start >= f.weeks[recent.start]))
+    insights = sorted((i for r in reports for i in r.insights), key=lambda x: (-x.priority, -x.weight))
+    return Overview(weeks=[label(d) for d in f.weeks], first_week=f.weeks[0].isoformat(), last_week=f.weeks[-1].isoformat(),
+                    customers_active_last13=int(v["customer_id"].nunique()), baskets_last13=int(baskets),
+                    products=[ProductSummary(**r.model_dump(include=set(ProductSummary.model_fields))) for r in reports],
+                    insights=insights)
