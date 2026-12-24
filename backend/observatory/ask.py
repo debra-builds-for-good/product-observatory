@@ -84,3 +84,19 @@ def compare_products(metric: str) -> dict:
     return {"metric": label_, "ranking": [{"name": n, "value": v} for n, v in rows]}
 
 
+def get_anomalies() -> list[dict]:
+    out = []
+    for pid in analytics.product_ids():
+        r = analytics.product_report(pid)
+        out += [{"product": r.name, "week": w.label, "units": w.units, "expected_units": w.baseline, "z": w.z,
+                 "direction": "spike" if w.units > (w.baseline or 0) else "drop"} for w in r.series if w.anomaly]
+    return out
+
+
+def get_customer_segments() -> dict:
+    s = segments.segmentation()
+    return {"customers_clustered": s.customers, "method": s.method, "segments": [
+        {"name": g.name, "customers": g.size, "share_pct": round(100 * g.share, 1), "description": g.description}
+        for g in s.segments]}
+
+
