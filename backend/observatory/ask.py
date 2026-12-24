@@ -100,3 +100,41 @@ def get_customer_segments() -> dict:
         for g in s.segments]}
 
 
+TOOL_FUNCS: dict[str, Callable[..., Any]] = {
+    "list_products": list_products, "get_product_report": get_product_report,
+    "get_weekly_series": get_weekly_series, "compare_products": compare_products,
+    "get_anomalies": get_anomalies, "get_customer_segments": get_customer_segments,
+}
+
+_PID = {"type": "string", "description": "Product id from list_products, e.g. 'oat'"}
+TOOLS = [
+    {"name": "list_products", "description": "All products with id, category, status and 13-week sales change.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "get_product_report", "description": "Full statistics for one product: units, trend, penetration, "
+     "repeat rate, every promotion with its uplift and 95% interval, anomalies and the ranked insights.",
+     "input_schema": {"type": "object", "properties": {"product_id": _PID}, "required": ["product_id"]}},
+    {"name": "get_weekly_series", "description": "Week-by-week units, revenue, expected range and flags for one product.",
+     "input_schema": {"type": "object", "properties": {"product_id": _PID, "weeks": {"type": "integer", "minimum": 1,
+                      "maximum": 26}}, "required": ["product_id"]}},
+    {"name": "compare_products", "description": "Rank all products by one metric.",
+     "input_schema": {"type": "object", "properties": {"metric": {"type": "string", "enum": list(METRICS)}},
+                      "required": ["metric"]}},
+    {"name": "get_anomalies", "description": "Every week flagged as unusual, across all products.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "get_customer_segments", "description": "Customer segments from hierarchical clustering, with sizes and profiles.",
+     "input_schema": {"type": "object", "properties": {}}},
+]
+
+
+def run_tool(name: str, args: dict) -> Any:
+    fn = TOOL_FUNCS.get(name)
+    if fn is None:
+        return {"error": f"Unknown tool {name}"}
+    try:
+        return fn(**args)
+    except KeyError as e:
+        return {"error": f"Unknown product {e}. Call list_products for valid ids."}
+    except TypeError as e:
+        return {"error": f"Bad arguments: {e}"}
+
+
