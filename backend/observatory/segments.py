@@ -102,3 +102,19 @@ def _standardise(f: pd.DataFrame) -> np.ndarray:
     return x.to_numpy()
 
 
+def silhouette(d: np.ndarray, labels: np.ndarray) -> float:
+    """Mean silhouette from a square distance matrix."""
+    ks = np.unique(labels)
+    if len(ks) < 2:
+        return 0.0
+    mean_to = np.stack([d[:, labels == k].mean(axis=1) for k in ks], axis=1)    # n x k
+    own = np.searchsorted(ks, labels)
+    sizes = np.array([(labels == k).sum() for k in ks])
+    a = mean_to[np.arange(len(labels)), own] * sizes[own] / np.maximum(sizes[own] - 1, 1)  # exclude self
+    mean_to[np.arange(len(labels)), own] = np.inf
+    b = mean_to.min(axis=1)
+    s = (b - a) / np.maximum(a, b)
+    s[sizes[own] == 1] = 0.0
+    return float(s.mean())
+
+
