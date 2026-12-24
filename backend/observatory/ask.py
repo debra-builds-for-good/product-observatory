@@ -212,3 +212,102 @@ class AskAgent:
         return "I ran out of steps before finishing. Try a narrower question.", trace
 
 
+# ---------------------------------------------------------------- offline router
+def _find_product(q: str) -> str | None:
+    ql = q.lower()
+    products = list_products()
+    for p in products:                                  # full name or id
+        if p["name"].lower() in ql or re.search(rf"\b{re.escape(p['product_id'])}\b", ql):
+            return p["product_id"]
+    words = re.findall(r"[a-z]+", ql)
+    vocab = {}
+    for p in products:
+        for w in re.findall(r"[a-z]+", p["name"].lower()):
+            if len(w) > 3 and w not in {"drink", "loaf", "pack", "based"}:
+                vocab.setdefault(w, p["product_id"])
+    for w in words:
+        hit = get_close_matches(w, vocab, n=1, cutoff=0.85)
+        if hit:
+            return vocab[hit[0]]
+    return None
+
+
+def _has(q: str, *words: str) -> bool:
+    return any(re.search(rf"\b{w}", q) for w in words)
+
+
+def answer_offline(question: str) -> tuple[str, list[dict]]:
+    q = question.lower()
+    trace: list[dict] = []
+
+    def call(name: str, **args):
+        out = run_tool(name, args)
+        trace.append({"step": len(trace), "tool": name, "input": args, "result": out})
+        return out
+
+    pid = _find_product(q)
+    if _has(q, "segment", "cluster", "type of customer", "kinds of customer", "who shops", "who buys"):
+        s = call("get_customer_segments")
+        parts = [f"{g['name']} ({g['customers']:,} customers, {g['share_pct']}%)" for g in s["segments"]]
+        return (f"Clustering {s['customers_clustered']:,} customers found {len(parts)} segments: "
+                + "; ".join(parts) + ". Open the Customers view for each segment's profile."), trace
+    if _has(q, "anomal", "unusual", "spike", "drop", "stock", "outlier", "weird", "strange"):
+        rows = call("get_anomalies")
+        if pid:
+            name = call("get_product_report", product_id=pid)["name"]
+            rows = [r for r in rows if r["product"] == name]
+            if not rows:
+                return f"No weeks were flagged as unusual for {name}.", trace
+        if not rows:
+            return "No weeks were flagged as unusual.", trace
+        lines = [f"{r['product']}, w/c {r['week']}: {r['units']:,} units against an expected {round(r['expected_units']):,} "
+                 f"({r['direction']}, z = {r['z']:.1f})" for r in rows]
+        return f"{len(rows)} unusual week{'s' if len(rows) > 1 else ''}: " + "; ".join(lines) + ".", trace
+    if _has(q, "promo", "discount", "offer", "deal", "uplift"):
+        if pid:
+            r = call("get_product_report", product_id=pid)
+            if r["average_promotion_uplift_pct"] is None:
+                return f"{r['name']} had no promotions in these 26 weeks.", trace
+            lo, hi = r["uplift_95ci_pct"]
+            verdict = ("it worked" if lo > 0 else "it backfired" if hi < 0 else "the result is inconclusive")
+            return (f"{r['name']} ran {len(r['promotions'])} promotion week{'s' if len(r['promotions']) > 1 else ''} "
+                    f"({', '.join('w/c ' + p['week'] for p in r['promotions'])}). Average uplift was "
+                    f"{r['average_promotion_uplift_pct']:+.1f}% with a 95% interval of {lo:+.1f}% to {hi:+.1f}%, so {verdict}."), trace
+        c = call("compare_products", metric="promotion_uplift")["ranking"]
+        best, worst = c[0], c[-1]
+        return (f"Highest average promotion uplift: {best['name']} ({best['value']:+.1f}%). Lowest: {worst['name']} "
+                f"({worst['value']:+.1f}%). Ask about a product by name for its 95% interval and verdict."), trace
+    if _has(q, "penetration", "reach", "how many customers", "share of customers"):
+        if pid:
+            r = call("get_product_report", product_id=pid)
+            p = r["penetration_pct"]
+            return (f"{p['last_13_weeks']:.1f}% of active customers bought {r['name']} in the last 13 weeks, "
+                    f"against {p['previous_13_weeks']:.1f}% in the 13 weeks before."), trace
+        c = call("compare_products", metric="penetration_change")["ranking"]
+        return (f"Biggest gain in penetration: {c[0]['name']} ({c[0]['value']:+.1f} points). "
+                f"Biggest fall: {c[-1]['name']} ({c[-1]['value']:+.1f} points)."), trace
+    if _has(q, "repeat", "loyal", "retention", "come back", "return"):
+        if pid:
+            r = call("get_product_report", product_id=pid)
+            p = r["repeat_rate_pct"]
+            return (f"{p['last_13_weeks']:.1f}% of {r['name']} buyers bought it in two or more different weeks in the last "
+                    f"13 weeks, against {p['previous_13_weeks']:.1f}% before."), trace
+        c = call("compare_products", metric="repeat_rate")["ranking"]
+        return (f"Highest repeat rate: {c[0]['name']} ({c[0]['value']:.1f}%). Lowest: {c[-1]['name']} "
+                f"({c[-1]['value']:.1f}%)."), trace
+    if not pid and _has(q, "grow", "best", "worst", "declin", "fall", "trend", "up", "down", "fastest", "biggest", "top"):
+        c = call("compare_products", metric="sales_change_13wk")["ranking"]
+        up = [f"{r['name']} ({r['value']:+.1f}%)" for r in c[:3]]
+        down = [f"{r['name']} ({r['value']:+.1f}%)" for r in c[-3:][::-1]]
+        return f"Fastest growing over the last 13 weeks: {', '.join(up)}. Fastest declining: {', '.join(down)}.", trace
+    if pid:
+        r = call("get_product_report", product_id=pid)
+        return (f"{r['name']}: {r['units_last_13_weeks']:,} units in the last 13 weeks ({r['sales_change_13wk_pct']:+.1f}% on "
+                f"the 13 before). " + " ".join(r["insights"][:2])), trace
+    o = call("list_products")
+    flagged = [p["name"] for p in o if p["status"] == "Anomaly"]
+    return ("I can answer questions about promotions, unusual weeks, trends, penetration, repeat rate and customer "
+            f"segments for the {len(o)} products. Products with unusual weeks right now: "
+            f"{', '.join(flagged) or 'none'}. Try: \"Did the Oat Drink promotion work?\""), trace
+
+
