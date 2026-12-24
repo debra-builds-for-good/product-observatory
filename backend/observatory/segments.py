@@ -196,3 +196,22 @@ def segment_features(f: pd.DataFrame) -> tuple[Segmentation, pd.Series]:
     return seg, pd.Series(labels, index=f.index, name="segment")
 
 
+def segmentation() -> Segmentation:
+    return _segment(data_version())[0]
+
+
+def customer_segments() -> pd.Series:
+    return _segment(data_version())[1]
+
+
+def archetype_agreement() -> dict:
+    """How well the segments recover the shopper types the data was generated from."""
+    seg = customer_segments()
+    with get_engine().connect() as c:
+        truth = pd.read_sql(select(SyntheticCustomerArchetype.customer_id, SyntheticCustomerArchetype.archetype), c)
+    truth = truth.set_index("customer_id")["archetype"].reindex(seg.index)
+    names = {s.id: s.name for s in segmentation().segments}
+    table = pd.crosstab(seg.map(names), truth)
+    return {"adjusted_rand_index": round(adjusted_rand_index(seg, truth), 4),
+            "customers": int(len(seg)),
+            "crosstab": {r: {c: int(v) for c, v in row.items()} for r, row in table.iterrows()}}
