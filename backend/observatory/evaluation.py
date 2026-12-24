@@ -57,3 +57,32 @@ def score_series(units_by_product: dict[str, list[int]], promos: dict[str, set[i
             "promo_verdicts_correct": verdict_ok, "promo_verdicts_total": verdict_n}
 
 
+def live() -> dict:
+    f = analytics.frame()
+    units = {pid: [int(u) for u in f.weekly.loc[pid]["units"]] for pid in f.products["id"]}
+    promos = {pid: set(g["week_index"]) for pid, g in f.promos.groupby("product_id")}
+    with session_scope() as s:
+        planted = {(pid, int(wi)) for pid, wi in s.execute(
+            select(SyntheticEvent.product_id, Week.week_index).join(Week, SyntheticEvent.week_start == Week.week_start))}
+    names = dict(zip(f.products["id"], f.products["name"]))
+    labels = [analytics.label(d) for d in f.weeks]
+
+    def readable(result):
+        for key in ("missed", "false_alarms"):
+            result[key] = [{"product": names[p], "week": labels[w]} for p, w in result[key]]
+        return result
+
+    return {
+        "dataset": "current database",
+        "anomaly_and_promotion": {
+            "prototype": readable(score_series(units, promos, planted, PROTOTYPE)),
+            "current": readable(score_series(units, promos, planted, {})),
+        },
+        "segmentation": segments.archetype_agreement() | {"k": segments.segmentation().k,
+                                                          "silhouette": segments.segmentation().silhouette},
+        "benchmark": benchmark_results(),
+    }
+
+
+def benchmark_results() -> dict | None:
+    return json.loads(BENCHMARK_FILE.read_text()) if BENCHMARK_FILE.exists() else None
