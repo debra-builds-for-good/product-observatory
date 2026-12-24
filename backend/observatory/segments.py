@@ -129,3 +129,26 @@ def adjusted_rand_index(a, b) -> float:
     return float((sum_ij - expected) / (top - expected)) if top != expected else 1.0
 
 
+def _name(lift: dict[str, float], profile: dict[str, float]) -> tuple[str, str]:
+    cats = {k: v for k, v in lift.items() if k.startswith("share_")}
+    top = max(cats, key=cats.get)
+    if lift["promo_share"] >= 1.8:
+        name = "Promotion seekers"
+    elif lift["visits_per_week"] <= 0.55:
+        name = "Occasional shoppers"
+    elif lift["share_dairy_alt"] >= 1.6 and lift["share_meat_free"] >= 1.6:
+        name = "Plant-based regulars"
+    elif top == "share_soft_drinks" and cats[top] >= 1.6:
+        name = "Coffee and drinks on the go"
+    elif lift["units_per_visit"] >= 1.2 and max(lift["share_bakery"], lift["share_dairy"], lift["share_frozen"]) >= 1.2:
+        name = "Family weekly shop"
+    else:
+        name = f"{LABELS[top]} buyers"
+    bits = [f"{profile['visits_per_week']:.2f} trips a week ({lift['visits_per_week']:.1f}x average)",
+            f"{profile['units_per_visit']:.1f} units per trip",
+            f"{profile['promo_share'] * 100:.0f}% of units on promotion"]
+    leaders = sorted(cats, key=cats.get, reverse=True)[:2]
+    bits.append("buys " + " and ".join(f"{LABELS[c].lower()} ({profile[c] * 100:.0f}% of units)" for c in leaders))
+    return name, "; ".join(bits).capitalize() + "."
+
+
