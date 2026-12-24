@@ -118,3 +118,14 @@ def silhouette(d: np.ndarray, labels: np.ndarray) -> float:
     return float(s.mean())
 
 
+def adjusted_rand_index(a, b) -> float:
+    """Agreement between two labelings, 1 = identical, ~0 = chance."""
+    ct = pd.crosstab(pd.Series(list(a)), pd.Series(list(b))).to_numpy()
+    comb = lambda n: n * (n - 1) / 2  # noqa: E731
+    sum_ij = comb(ct).sum()
+    sum_a, sum_b, n = comb(ct.sum(axis=1)).sum(), comb(ct.sum(axis=0)).sum(), comb(ct.sum())
+    expected = sum_a * sum_b / n
+    top = (sum_a + sum_b) / 2
+    return float((sum_ij - expected) / (top - expected)) if top != expected else 1.0
+
+
