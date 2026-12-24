@@ -19,3 +19,16 @@ def test_weekly_units_match_the_transactions():
     assert sum(w.units for w in r.series) == total
 
 
+def test_penetration_and_repeat_rate_from_first_principles():
+    r = analytics.product_report("mince")
+    with db.get_engine().connect() as c:
+        df = pd.read_sql(text("""SELECT b.customer_id, w.week_index, i.product_id FROM baskets b
+                                 JOIN weeks w ON w.week_start = b.week_start
+                                 LEFT JOIN basket_items i ON i.basket_id = b.id"""), c)
+    recent = df[df["week_index"] >= 13]
+    active = recent["customer_id"].nunique()
+    buyers = recent[recent["product_id"] == "mince"].groupby("customer_id")["week_index"].nunique()
+    assert r.penetration.recent == round(100 * len(buyers) / active, 2)
+    assert r.repeat_rate.recent == round(100 * (buyers >= 2).mean(), 2)
+
+
