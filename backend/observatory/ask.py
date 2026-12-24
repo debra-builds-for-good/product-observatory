@@ -57,3 +57,30 @@ def get_product_report(product_id: str) -> dict:
     }
 
 
+def get_weekly_series(product_id: str, weeks: int = 26) -> list[dict]:
+    r = analytics.product_report(product_id)
+    return [{"week": w.label, "units": w.units, "revenue_gbp": w.revenue, "expected_units": w.baseline,
+             "expected_range": None if w.lo is None else [max(0, round(w.lo)), round(w.hi)],
+             "promotion": w.promotion_discount_pct is not None, "anomaly": w.anomaly}
+            for w in r.series[-max(1, min(26, int(weeks))):]]
+
+
+METRICS = {
+    "sales_change_13wk": ("13-week sales change, %", lambda r: _pct(r.trend13)),
+    "promotion_uplift": ("average promotion uplift, %", lambda r: _pct(r.lift)),
+    "penetration": ("penetration, last 13 weeks, %", lambda r: r.penetration.recent),
+    "penetration_change": ("penetration change, points", lambda r: round(r.penetration.recent - r.penetration.prior, 1)),
+    "repeat_rate": ("repeat rate, last 13 weeks, %", lambda r: r.repeat_rate.recent),
+    "units_last_13_weeks": ("units, last 13 weeks", lambda r: r.units_last13),
+}
+
+
+def compare_products(metric: str) -> dict:
+    if metric not in METRICS:
+        return {"error": f"Unknown metric. Use one of: {', '.join(METRICS)}"}
+    label_, fn = METRICS[metric]
+    rows = [(r.name, fn(r)) for r in (analytics.product_report(p) for p in analytics.product_ids())]
+    rows = sorted([x for x in rows if x[1] is not None], key=lambda x: x[1], reverse=True)
+    return {"metric": label_, "ranking": [{"name": n, "value": v} for n, v in rows]}
+
+
