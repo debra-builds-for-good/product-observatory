@@ -57,3 +57,29 @@ class AskBody(AskRequest):
     offline: bool = False
 
 
+@app.get("/api/health")
+def health() -> dict:
+    try:
+        with db.get_engine().connect() as c:
+            c.execute(text("SELECT 1"))
+        state = "ready" if db.is_ready() else "not migrated"
+    except SQLAlchemyError:
+        state = "unreachable"
+    return {"ok": state == "ready", "database": state, "database_backend": db.get_engine().dialect.name,
+            "llm_available": ask.llm_available(), "model": ask.DEFAULT_MODEL,
+            "method": {"anomaly_z": Z, "spread_floor": SPREAD_FLOOR}}
+
+
+@app.get("/api/overview", response_model=Overview)
+def overview() -> Overview:
+    return analytics.overview()
+
+
+@app.get("/api/products/{product_id}", response_model=ProductReport)
+def product(product_id: str) -> ProductReport:
+    try:
+        return analytics.product_report(product_id)
+    except KeyError:
+        raise HTTPException(404, f"Unknown product '{product_id}'")
+
+
