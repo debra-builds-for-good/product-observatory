@@ -1,0 +1,16 @@
+{
+  "name": "product-observatory",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Product Observatory: weekly product analytics on synthetic loyalty data. React + TypeScript frontend, Python (FastAPI) backend.",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "setup": "node scripts/start.mjs --setup-only",
+    "test": "node scripts/start.mjs --test",
+    "db:reset": "node scripts/start.mjs --reset-db --setup-only",
+    "benchmark": "node scripts/start.mjs --benchmark"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
