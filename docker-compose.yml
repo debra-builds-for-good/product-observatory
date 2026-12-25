@@ -1,0 +1,20 @@
+# Optional: a local Postgres for Product Observatory.
+#   docker compose up -d
+#   DATABASE_URL=postgresql://observatory:observatory@localhost:5433/observatory npm start
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: observatory
+      POSTGRES_PASSWORD: observatory
+      POSTGRES_DB: observatory
+    ports:
+      - "5433:5432"
+    volumes:
+      - observatory_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U observatory -d observatory"]
+      interval: 5s
+      retries: 10
+volumes:
+  observatory_pg:
