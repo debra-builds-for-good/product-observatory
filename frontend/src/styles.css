@@ -110,3 +110,41 @@ footer.site { display: flex; justify-content: space-between; gap: 16px; flex-wra
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 22px; }
 @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
 
+/* svg charts */
+.chart { position: relative; }
+svg { display: block; overflow: visible; }
+svg text { font: 10px var(--mono); fill: var(--muted); }
+.grid { stroke: var(--line); stroke-width: 0.5; opacity: 0.7; }
+.baseline-rule { stroke: var(--ink); stroke-width: 1; }
+.promo-band { fill: var(--promo); }
+svg .promo-label { fill: var(--orange); }
+.expected-band { fill: var(--band); opacity: 0.85; }
+.expected-line { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.units-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.anomaly-dot { fill: var(--crit); stroke: var(--sheet); stroke-width: 2; }
+svg .anomaly-label { fill: var(--crit); font-weight: 700; }
+.end-dot, .hover-dot { fill: var(--ink); stroke: var(--sheet); stroke-width: 2; }
+.crosshair { stroke: var(--ink); stroke-width: 1; opacity: 0.35; }
+.tooltip { position: absolute; top: 18px; background: var(--ink); color: var(--paper); padding: 8px 10px; font: 11px/1.5 var(--mono); display: grid; pointer-events: none; min-width: 150px; transform: translateX(12px); }
+.tooltip b { font-size: 13px; }
+.tip-flag { color: #f2b49b; }
+.uplift-row { cursor: pointer; }
+.row-hit { fill: transparent; }
+.uplift-row:hover .row-hit, .uplift-row.is-on .row-hit { fill: var(--sheet); }
+svg .row-label { fill: var(--ink); font: 12px Arial, Helvetica, sans-serif; }
+.uplift-row.is-on .row-label { font-weight: 700; }
+.ci { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.ci.is-faint { opacity: 0.45; }
+.ci-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; }
+.ci-dot.is-open { fill: var(--paper); stroke: var(--ink); }
+.uplift-row.is-on .ci { stroke: var(--orange); }
+.uplift-row.is-on .ci-dot { fill: var(--orange); }
+.uplift-row.is-on .ci-dot.is-open { fill: var(--paper); stroke: var(--orange); }
+.tree { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.cut { stroke: var(--orange); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .cut-label { fill: var(--orange); }
+.bar { fill: var(--line); }
+.bar.is-on { fill: var(--ink); }
+svg .bar-label { fill: var(--ink); font-weight: 700; }
+.sil { max-width: 420px; }
+
