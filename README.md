@@ -84,3 +84,66 @@ No API key is needed. To have Claude answer questions, set `ANTHROPIC_API_KEY` b
 
 **Method:** how well the statistics and the clustering recover what was planted in the data, for the prototype's method and the current one.
 
+## How it works
+
+```mermaid
+flowchart LR
+    G[Synthetic generator<br/>seeded] --> DB[(Customers, baskets,<br/>line items, promotions)]
+    G -. ground truth .-> T[(Planted events and<br/>shopper types)]
+    DB --> W[Weekly units, revenue,<br/>penetration, repeat rate]
+    W --> S[Baselines, anomalies,<br/>uplift, trend]
+    S --> I[Ranked insights]
+    DB --> F[Customer features] --> C[Ward clustering<br/>k by silhouette]
+    S & C --> A[Ask the data<br/>read-only tools]
+    S & C & T --> E[Evaluation]
+```
+
+### Synthetic data (`synthetic.py`)
+
+A small, seeded simulation (the same seed always gives the same data):
+
+- **Customers** belong to one of five hidden shopper types: plant-based, family weekly shop, promotion hunter, coffee on the go and occasional. Each type sets how often they shop, which categories they buy and how strongly they respond to promotions. Each customer also has individual variation.
+- **Products** each have a weekly demand multiplier: a trend, summer seasonality for the drinks, and planted events. Three are planted: a stock-out for Sourdough (week 17), a viral spike for Greek Yogurt (weeks 21 and 22), and an ongoing shortage for Garden Peas (the last two weeks).
+- **Promotions** cut the price and raise the chance of buying. Frozen Mixed Berries' promotions are deliberately planted with no effect.
+
+The ground truth (planted events and each customer's shopper type) is stored in two tables that the app's analytics never read. Only the evaluation reads them.
+
+### Statistics (`stats.py`, `analytics.py`)
+
+| | How it's calculated |
+|---|---|
+| **Baseline** | A straight-line fit to the previous 8 normal weeks (no promotion, not flagged), projected to this week. It needs 5 or more such weeks |
+| **Spread** | 1.4826 × the median absolute residual over the last 13 normal weeks, scaled by √(n ÷ (n − 2)) and floored at 4% of the mean |
+| **Anomaly** | A non-promotion week more than 3.5 spreads from its baseline |
+| **Level shift** | A run of 3 or more flagged weeks on the same side becomes a new level, not an anomaly, and goes back into the baseline |
+| **Promotion uplift** | The mean of (promotion week ÷ baseline − 1), with a 95% interval from the spread of normal weeks' ratios to their baselines |
+| **Trend** | The mean of the last 13 weeks against the 13 before |
+| **Penetration** | Customers who bought the product ÷ customers who shopped, per 13-week period |
+| **Repeat rate** | Buyers who bought in 2 or more different weeks ÷ all buyers, per 13-week period |
+
+Insights are generated from these statistics and ranked: anomalies first, then promotions, then trends. The trend insight uses penetration and repeat rate to say *why* sales moved. For example: "Penetration fell 3.8 pts while repeat rate held at 42%: fewer customers are buying, but those who do keep coming back. That points to reach, not retention."
+
+### Customer segments (`segments.py`)
+
+1. **Features.** Ten per customer who shopped at least twice: trips per week, units and spend per trip, share of units bought on promotion, share in each of the 6 categories, and weeks since the last trip.
+2. **Shrinkage.** Category and promotion shares are pulled toward the average in proportion to how little a customer bought, so three loaves don't make someone "100% bakery".
+3. **Scaling.** Counts are log-transformed and every feature is standardised.
+4. **Clustering.** Ward hierarchical clustering.
+5. **Choosing k.** The silhouette score is computed for 3 to 8 segments, and the highest wins.
+6. **Naming.** Each segment is named by rules on how it differs from the average customer: "Promotion seekers" buy at least 1.8× the average share on promotion, for example.
+
+### Ask the data (`ask.py`)
+
+| Tool | Returns |
+|---|---|
+| `list_products` | Every product with its status and 13-week change |
+| `get_product_report` | One product's units, trend, penetration, repeat rate, promotions with uplift and 95% interval, anomalies and insights |
+| `get_weekly_series` | Week-by-week units, revenue, expected range and flags |
+| `compare_products` | All products ranked by a metric |
+| `get_anomalies` | Every unusual week across products |
+| `get_customer_segments` | The segments with sizes and descriptions |
+
+With an API key, Claude runs a tool-use loop of up to 8 turns, under a system prompt that requires every figure to come from the tools. Without a key, a rules-based router recognises promotions, anomalies, trends, penetration, repeat rate, segments and product names (with fuzzy matching, so "berries" finds Frozen Mixed Berries).
+
+Either way, the question, the answer and every tool call are stored. The **grounding check** extracts each number from the answer and looks for it in the tool results, allowing for rounding and sign. It shows a warning for any number it can't find.
+
