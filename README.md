@@ -147,3 +147,24 @@ With an API key, Claude runs a tool-use loop of up to 8 turns, under a system pr
 
 Either way, the question, the answer and every tool call are stored. The **grounding check** extracts each number from the answer and looks for it in the tool results, allowing for rounding and sign. It shows a warning for any number it can't find.
 
+## Evaluation
+
+The method started as a faithful port of my portfolio prototype, and a test checks it still matches the prototype's own output exactly. Scoring that method against the planted events showed two problems:
+
+- **Seasonal products set off chains of anomalies.** Flagged weeks are left out of later baselines, so once a seasonal upswing began, the baseline stayed stuck and every following week was flagged.
+- **Too many false alarms.** Estimating the spread from just 8 residuals of a 2-parameter fit often understates the noise, giving about 9 false alarms per 100 normal weeks, where a 3.5-spread rule implies far fewer.
+
+Three changes fixed most of this. Each was tested on 20 freshly generated datasets (4,740 normal weeks and 100 planted events), and `npm run benchmark` reproduces the numbers:
+
+| Method | Recall on planted events | False alarms per 100 normal weeks | Promotion verdicts right |
+|---|---|---|---|
+| Prototype, as specified | 95% | 9.26 | 98% |
+| + level shifts | 95% | 3.23 | 96% |
+| + spread over 13 weeks and small-sample correction (**current**) | 94% | **1.62** | 96% |
+
+False alarms fall by 83% for one point of recall. A fourth change is a bug fix: the prototype called any interval that wasn't entirely above zero "inconclusive", including one entirely *below* zero. That case is now reported as a promotion that backfired.
+
+**Segmentation** is scored with the adjusted Rand index (1 = matches the hidden shopper types exactly, 0 = chance). On the bundled dataset it's 0.73, with k = 5, which matches the five types. Over 20 datasets the mean is 0.72 (lowest 0.69). Shrinkage raised it from 0.67. I chose its strength against the ground truth on one dataset, then confirmed it on others. The silhouette score picks k = 4 on most datasets: promotion seekers merge with occasional shoppers, because both visit rarely and differ mainly in *when* they buy. That's a real limit of behaviour features averaged over 26 weeks.
+
+The **Method** page in the app shows the same scoring for the current dataset, including the specific weeks missed and falsely flagged.
+
