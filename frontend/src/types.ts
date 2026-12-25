@@ -70,3 +70,94 @@ export interface Overview {
   insights: Insight[];
 }
 
+export interface Segment {
+  id: number;
+  name: string;
+  description: string;
+  size: number;
+  share: number;
+  profile: Record<string, number>;
+  lift_vs_all: Record<string, number>;
+}
+
+export interface Segmentation {
+  k: number;
+  customers: number;
+  method: string;
+  features: string[];
+  feature_labels: Record<string, string>;
+  silhouette: number;
+  silhouette_by_k: Record<string, number>;
+  segments: Segment[];
+  dendrogram: { icoord: number[][]; dcoord: number[][]; leaves: string[] };
+  cut_height: number;
+}
+
+export interface ToolCall {
+  step: number;
+  tool: string;
+  input: Record<string, unknown>;
+  result: unknown;
+}
+
+export interface AskResponse {
+  id: number;
+  question: string;
+  answer: string;
+  mode: "claude" | "offline";
+  model: string | null;
+  asked_at: string;
+  trace: ToolCall[];
+  ungrounded_numbers: string[];
+}
+
+export interface Health {
+  ok: boolean;
+  database: string;
+  database_backend: string;
+  llm_available: boolean;
+  model: string;
+}
+
+export interface MethodScore {
+  planted_events: number;
+  detected: number;
+  missed: { product: string; week: string }[];
+  false_alarms: { product: string; week: string }[];
+  normal_weeks_tested: number;
+  recall: number | null;
+  false_alarms_per_100_weeks: number | null;
+  promo_verdicts_correct: number;
+  promo_verdicts_total: number;
+}
+
+export interface BenchmarkScore {
+  recall: number;
+  false_alarms_per_100_weeks: number;
+  promo_verdict_accuracy: number;
+  planted_events: number;
+  normal_weeks_tested: number;
+}
+
+export interface Evaluation {
+  dataset: string;
+  anomaly_and_promotion: { prototype: MethodScore; current: MethodScore };
+  segmentation: {
+    adjusted_rand_index: number;
+    customers: number;
+    k: number;
+    silhouette: number;
+    crosstab: Record<string, Record<string, number>>;
+  };
+  benchmark: {
+    generated_at: string;
+    seeds: number[];
+    anomaly_and_promotion: { prototype: BenchmarkScore; current: BenchmarkScore };
+    segmentation: {
+      mean_adjusted_rand_index: number;
+      min_adjusted_rand_index: number;
+      k_chosen: Record<string, number>;
+      true_shopper_types: number;
+    };
+  } | null;
+}
