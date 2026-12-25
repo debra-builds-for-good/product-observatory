@@ -341,3 +341,41 @@ cd frontend && npm test     # 10 tests
 
 Set `TEST_DATABASE_URL=postgresql://...` to run the backend suite on Postgres. No test calls the real Claude API.
 
+## Design decisions
+
+- **Synthetic data with planted truth, not a public dataset.** Public retail datasets don't say which weeks were really stock-outs or which customers are which type. Planting them makes the statistics testable, and that's what found the false-alarm problem.
+- **Simple, explainable statistics.** A rolling straight line, a median-based spread and a z-score can be explained to a category manager in one sentence each, and the evaluation shows they work. A forecasting model would need more history than 26 weeks.
+- **Changes driven by measurement.** Every change from the prototype is measured against the ground truth, and the prototype's method is kept, tested, so the comparison stays honest.
+- **The model answers from tools, not from memory.** Ask the data can only see what the analytics tools return, and the grounding check makes any slip visible.
+- **Charts without a chart library.** The four chart types are small enough to build in SVG, which keeps full control of accessibility (keyboard, text alternatives, table views) and of the look, which matches my portfolio. The heatmap's diverging colours were validated for colour-vision deficiency and contrast.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Python 3.10 or newer is needed` | Install Python 3.10+ and run `npm start` again |
+| `Port 8001 is already in use` | Close the other program, or run `API_PORT=8011 npm start` (or `UI_PORT` for 5174) |
+| The app says the database isn't set up | Run `python -m observatory.db init` in `backend/`. `npm start` does this for you |
+| The first page load is slow | Reports and segments are computed on first use (about a second), then cached |
+| Want fresh data | `npm run db:reset` |
+
+## Limitations and roadmap
+
+**Current limitations**
+
+- With 26 weeks of history, the baseline can't model seasonality directly. Level shifts handle a lasting change, but the first week or two of a seasonal turn can still be flagged.
+- Promotion seekers are hard to separate from occasional shoppers using behaviour averaged over 26 weeks.
+- Ask the data hasn't yet been evaluated against the live Claude API on a set of questions with known answers.
+- There's no authentication. Run it only on a trusted network.
+
+**Roadmap**
+
+1. A question set with known answers, to score Ask the data with Claude against the router
+2. A year-on-year seasonal baseline once 52+ weeks of data exist
+3. Time-aware segment features (when customers buy relative to promotions), to separate promotion seekers
+4. Promotion cannibalisation: did the promotion take sales from the sister product in the same category?
+5. Deployment with a read-only demo mode, and a CI pipeline
+
+## Licence
+
+No licence has been chosen yet. Until one is added, all rights are reserved by the author.
