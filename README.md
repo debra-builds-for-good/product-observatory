@@ -255,3 +255,89 @@ npm run dev
 
 **Postgres:** run `docker compose up -d`, then `DATABASE_URL=postgresql://observatory:observatory@localhost:5433/observatory npm start`. The tables and data are created on first start.
 
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | unset | Lets Claude answer Ask-the-data questions. Unset means the built-in router answers |
+| `OBSERVATORY_MODEL` | `claude-sonnet-5-5` | Model used by Ask the data |
+| `OBSERVATORY_MAX_STEPS` | `8` | Maximum model turns per question |
+| `DATABASE_URL` | `sqlite:///backend/observatory.db` | Database. Postgres: `postgresql://user:pass@host:5432/db` |
+| `OBSERVATORY_CORS` | `http://localhost:5174` | Comma-separated origins allowed to call the API |
+| `OBSERVATORY_FRONTEND` | `frontend/dist` | Folder of the built app to serve |
+| `API_PORT` / `UI_PORT` | `8001` / `5174` | Ports used by `npm start` |
+| `VITE_API_TARGET` | `http://localhost:8001` | Where the dev server forwards `/api` |
+
+## REST API
+
+Interactive docs are at **http://localhost:8001/docs**.
+
+| Method | Path | Returns |
+|---|---|---|
+| `GET` | `/api/health` | Database state, whether Claude is available, model |
+| `GET` | `/api/overview` | All products with status, trend, sparkline and uplift, plus every insight ranked |
+| `GET` | `/api/products/{id}` | One product: 26 weekly points with baseline, range, z and flags; penetration; repeat rate; insights |
+| `GET` | `/api/segments` | Segments, profiles, silhouette by k and the dendrogram |
+| `POST` | `/api/ask` | `{"question": "...", "offline": false}` returns the answer, mode, tool trace and any ungrounded numbers |
+| `GET` | `/api/ask/history` | Recent questions with answers and traces (`?limit=`) |
+| `GET` | `/api/evaluation` | Both methods and the segments scored against the ground truth, plus the 20-dataset benchmark |
+
+```bash
+curl -s localhost:8001/api/ask -H 'Content-Type: application/json' \
+  -d '{"question": "Did the berries promo work?", "offline": true}'
+```
+
+```json
+{
+  "answer": "Frozen Mixed Berries 500g ran 2 promotion weeks (w/c 24 Aug, w/c 19 Oct). Average uplift was +0.4% with a 95% interval of -9.6% to +10.4%, so the result is inconclusive.",
+  "mode": "offline",
+  "trace": [{ "step": 0, "tool": "get_product_report", "input": {"product_id": "berry"}, "result": { ... } }],
+  "ungrounded_numbers": [],
+  ...
+}
+```
+
+## Database
+
+Eleven tables: SQLite by default and Postgres in production. The same migration works on both, and the test suite passes on both (Postgres 16 tested).
+
+```mermaid
+erDiagram
+    categories ||--o{ products : contains
+    products ||--o{ promotions : has
+    weeks ||--o{ promotions : in
+    customers ||--o{ baskets : makes
+    weeks ||--o{ baskets : in
+    baskets ||--o{ basket_items : contains
+    products ||--o{ basket_items : sold
+    questions ||--o{ question_tool_calls : logs
+    products ||--o{ synthetic_events : "ground truth"
+    customers ||--|| synthetic_customer_archetypes : "ground truth"
+```
+
+The database enforces integrity itself, with foreign keys, unique product-per-basket and product-per-week promotion rules, and check constraints on prices, quantities, discounts and event kinds. Commands (run in `backend/`):
+
+| Command | What it does |
+|---|---|
+| `python -m observatory.db init` | Apply migrations, and generate the data if the database is empty |
+| `python -m observatory.db seed` | Regenerate the synthetic data (keeps Ask-the-data history) |
+| `python -m observatory.db reset` | Delete everything and start fresh (asks first) |
+
+## Testing
+
+```bash
+npm test                    # both suites
+cd backend && pytest -q     # 46 tests, about 7 seconds
+cd frontend && npm test     # 10 tests
+```
+
+- **Statistics:** the port matches the prototype's own output for all six of its products, within 1e-9, and there are tests for level shifts, short stock-outs, promotion weeks and runs split by direction.
+- **Data:** the generator is deterministic, promotion lines are discounted, and every basket has items.
+- **Analytics:** weekly units equal the sum of line items, and penetration and repeat rate are re-derived from raw SQL. Planted events are found, promotion verdicts are right, and seasonal products don't set off anomaly chains.
+- **Segments:** silhouette and ARI on known cases, recovery of the shopper types (ARI above 0.6), and the effect of shrinkage.
+- **Ask the data:** seven router questions, the grounding check, the Claude loop driven by a scripted client, and bad tool input.
+- **API:** every endpoint, plus 404 and 422 responses.
+- **Frontend:** chart markers, keyboard tooltip, table view, uplift verdict styling, heatmap labels, and the Ask flow with a mocked API.
+
+Set `TEST_DATABASE_URL=postgresql://...` to run the backend suite on Postgres. No test calls the real Claude API.
+
