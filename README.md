@@ -168,3 +168,90 @@ False alarms fall by 83% for one point of recall. A fourth change is a bug fix: 
 
 The **Method** page in the app shows the same scoring for the current dataset, including the specific weeks missed and falsely flagged.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[React + TypeScript<br/>Vite]
+    end
+    subgraph Backend[Python backend]
+        API[FastAPI]
+        AN[Analytics<br/>pandas, numpy]
+        SEG[Segmentation<br/>scipy]
+        ASK[Ask the data]
+        R[SQLAlchemy]
+    end
+    DB[(SQLite or<br/>Postgres)]
+    CL[Claude API]
+    UI -- "/api/*" --> API
+    API --> AN & SEG & ASK
+    ASK --> AN & SEG
+    AN & SEG & ASK --> R --> DB
+    ASK -. optional .-> CL
+```
+
+- **Frontend:** React 18 in strict TypeScript (`noUncheckedIndexedAccess` included) with Vite. The charts are hand-built SVG, with no chart library, and the styles are plain CSS using the same design tokens as my portfolio.
+- **Backend:** FastAPI and Pydantic 2. The statistics use pandas and numpy, the clustering uses scipy, storage uses SQLAlchemy 2 with Alembic migrations, and Ask the data uses the Anthropic SDK.
+- **Caching:** reports and segments are computed on the first request and cached until the data changes. The first page load takes about a second, and later requests take a few milliseconds.
+
+## Project structure
+
+```
+product-observatory/
+├── package.json             npm start / setup / test / benchmark / db:reset
+├── scripts/start.mjs        one-command setup and launcher (macOS, Linux, Windows)
+├── docker-compose.yml       optional local Postgres
+├── docs/                    README images
+├── backend/
+│   ├── requirements.txt
+│   ├── alembic.ini, migrations/
+│   ├── tests/               pytest suites + fixtures/prototype_analysis.json
+│   └── observatory/
+│       ├── api.py           REST API; also serves the built frontend
+│       ├── synthetic.py     seeded data generator (shopper types, products, planted events)
+│       ├── seed.py          writes the generated data to the database
+│       ├── stats.py         baseline, spread, anomalies, level shifts, uplift, trend
+│       ├── analytics.py     weekly series, penetration, repeat rate, ranked insights
+│       ├── segments.py      customer features, shrinkage, Ward clustering, silhouette, ARI
+│       ├── ask.py           read-only tools, Claude loop, offline router, grounding check
+│       ├── evaluation.py    scores both methods and the segments against the ground truth
+│       ├── benchmark.py     the same over 20 generated datasets
+│       ├── models.py        Pydantic models for the API
+│       ├── orm.py           relational schema
+│       ├── db.py            engine, sessions, `python -m observatory.db init|seed|reset`
+│       └── config.py
+└── frontend/
+    ├── vite.config.ts, tsconfig.json
+    └── src/
+        ├── App.tsx          shell, tabs, health check
+        ├── api.ts, types.ts typed client mirroring the backend models
+        ├── views/           ProductsView, CustomersView, AskView, MethodView
+        ├── components/      SalesChart, UpliftChart, ProfileHeatmap, Dendrogram, SilhouetteChart,
+        │                    ProductList, Kpis, InsightList, Sparkline, StatusTag, ToolTrace
+        └── test/            Vitest and Testing Library
+```
+
+## Running it other ways
+
+**Two terminals (development):**
+
+```bash
+# Terminal 1: backend on :8001
+cd backend
+python -m venv .venv
+source .venv/bin/activate              # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m observatory.db init          # create tables and generate the data (safe to repeat)
+uvicorn observatory.api:app --reload --port 8001
+
+# Terminal 2: frontend on :5174
+cd frontend
+npm install
+npm run dev
+```
+
+**One server:** run `npm run build` in `frontend/`, then `uvicorn observatory.api:app --port 8001` in `backend/`. FastAPI serves the built app at `/` and the API under `/api`.
+
+**Postgres:** run `docker compose up -d`, then `DATABASE_URL=postgresql://observatory:observatory@localhost:5433/observatory npm start`. The tables and data are created on first start.
+
